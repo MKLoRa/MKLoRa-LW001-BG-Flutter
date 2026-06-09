@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../ble/lw001.dart';
-import '../../ble/lw001_device_session.dart';
 import '../../dfu/lw001_dfu_coordinator.dart';
 import '../../ui/theme/device_detail_theme.dart';
 import '../../ui/widgets/ble_loading_overlay.dart';

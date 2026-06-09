@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../general/auxiliary_operation_page.dart';
@@ -23,8 +20,6 @@ class GeneralTab extends StatefulWidget {
 
 class GeneralTabState extends State<GeneralTab> {
   final _heartbeatController = TextEditingController();
-  bool _axisEnable = false;
-  bool _showAxisSwitch = false;
 
   @override
   void initState() {
@@ -36,21 +31,10 @@ class GeneralTabState extends State<GeneralTab> {
     await runWithBleLoading(
       context,
       () async {
-        final api = widget.session.protocol;
-        final firmware = await widget.session.deviceInfoApi.readFirmwareRevision();
-        final showAxis = Lw001OptionLists.isFirmwareAtLeast(
-          firmware.isEmpty ? 'V1.1.0' : firmware,
-          'V1.0.9',
-        );
-        final heartbeat = await api.readHeartbeatInterval();
-        final axis = showAxis ? await api.readAxisEnable() : null;
+        final heartbeat = await widget.session.protocol.readHeartbeatInterval();
         if (!mounted) return;
-        _showAxisSwitch = showAxis;
         _heartbeatController.text =
             Lw001ParamHelpers.bytesToInt(heartbeat.data).toString();
-        if (axis != null) {
-          _axisEnable = Lw001ParamHelpers.uint8(axis.data) == 1;
-        }
         setState(() {});
       },
       showOverlay: showOverlay,
@@ -61,19 +45,11 @@ class GeneralTabState extends State<GeneralTab> {
     final text = _heartbeatController.text.trim();
     final value = int.tryParse(text);
     if (value == null || value < 300 || value > 86400) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Heartbeat interval must be 300~86400')),
-        );
-      }
       return false;
     }
-    final heartbeatOk = await widget.session.protocol.writeHeartbeatInterval(
+    return widget.session.protocol.writeHeartbeatInterval(
       Lw001ParamHelpers.int32Bytes(value),
     );
-    if (!heartbeatOk) return false;
-    if (!_showAxisSwitch) return true;
-    return widget.session.protocol.writeAxisEnable([_axisEnable ? 1 : 0]);
   }
 
   @override
@@ -108,26 +84,6 @@ class GeneralTabState extends State<GeneralTab> {
           ),
         ),
         SettingsCard(
-          child: SettingsNavRow(
-            title: 'BLE Settings',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => BleSettingsPage(session: widget.session),
-              ),
-            ),
-          ),
-        ),
-        SettingsCard(
-          child: SettingsNavRow(
-            title: '3-axis Setting',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => AxisSettingPage(session: widget.session),
-              ),
-            ),
-          ),
-        ),
-        SettingsCard(
           child: SettingsLabelRow(
             label: 'Heartbeat Interval',
             child: SettingsTextField(
@@ -138,14 +94,26 @@ class GeneralTabState extends State<GeneralTab> {
             ),
           ),
         ),
-        if (_showAxisSwitch)
-          SettingsCard(
-            child: SettingsSwitchRow(
-              label: '3-Axis Switch',
-              value: _axisEnable,
-              onChanged: (value) => setState(() => _axisEnable = value),
+        SettingsCard(
+          child: SettingsNavRow(
+            title: 'Bluetooth Settings',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => BleSettingsPage(session: widget.session),
+              ),
             ),
           ),
+        ),
+        SettingsCard(
+          child: SettingsNavRow(
+            title: '3-Axis Settings',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AxisSettingPage(session: widget.session),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

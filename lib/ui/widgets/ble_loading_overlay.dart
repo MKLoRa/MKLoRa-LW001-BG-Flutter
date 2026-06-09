@@ -109,6 +109,11 @@ Future<T> runWithBleLoading<T>(
       showProtocolTimeoutToast(context);
     }
     rethrow;
+  } on Lw001ProtocolException catch (error) {
+    if (error.isConnectionClosed) {
+      return (null as dynamic) as T;
+    }
+    rethrow;
   } finally {
     if (showOverlay) {
       hideBleLoading(context);

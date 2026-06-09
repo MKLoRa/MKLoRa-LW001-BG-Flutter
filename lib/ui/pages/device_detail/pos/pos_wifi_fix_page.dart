@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
-import '../../../../../ui/widgets/device_detail/bottom_picker_dialog.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../device_detail_utils.dart';
 
@@ -19,7 +16,6 @@ class PosWifiFixPage extends StatefulWidget {
 class _PosWifiFixPageState extends State<PosWifiFixPage> {
   final _timeout = TextEditingController();
   final _bssidNumber = TextEditingController();
-  int _dataTypeIndex = 0;
 
   @override
   void initState() {
@@ -30,15 +26,11 @@ class _PosWifiFixPageState extends State<PosWifiFixPage> {
   Future<void> _load() async {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
-      final results = await Future.wait([
-        api.readWifiPosTimeout(),
-        api.readWifiPosBssidNumber(),
-        api.readWifiPosDataType(),
-      ]);
+      final timeout = await api.readWifiPosTimeout();
+      final bssidNumber = await api.readWifiPosBssidNumber();
       if (!mounted) return;
-      _timeout.text = Lw001ParamHelpers.uint8(results[0].data).toString();
-      _bssidNumber.text = Lw001ParamHelpers.uint8(results[1].data).toString();
-      _dataTypeIndex = Lw001ParamHelpers.uint8(results[2].data).clamp(0, 1);
+      _timeout.text = Lw001ParamHelpers.uint8(timeout.data).toString();
+      _bssidNumber.text = Lw001ParamHelpers.uint8(bssidNumber.data).toString();
       setState(() {});
     });
   }
@@ -48,7 +40,7 @@ class _PosWifiFixPageState extends State<PosWifiFixPage> {
     final bssidNumber = int.tryParse(_bssidNumber.text.trim());
     if (timeout == null ||
         timeout < 1 ||
-        timeout > 4 ||
+        timeout > 5 ||
         bssidNumber == null ||
         bssidNumber < 1 ||
         bssidNumber > 5) {
@@ -61,12 +53,9 @@ class _PosWifiFixPageState extends State<PosWifiFixPage> {
     }
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
-      final ok = (await Future.wait([
-        api.writeWifiPosTimeout([timeout]),
-        api.writeWifiPosBssidNumber([bssidNumber]),
-        api.writeWifiPosDataType([_dataTypeIndex]),
-      ])).every((r) => r);
-      if (mounted) await saveWithToast(context, () async => ok);
+      final ok1 = await api.writeWifiPosTimeout([timeout]);
+      final ok2 = await api.writeWifiPosBssidNumber([bssidNumber]);
+      if (mounted) await saveWithToast(context, () async => ok1 && ok2);
     });
   }
 
@@ -87,41 +76,24 @@ class _PosWifiFixPageState extends State<PosWifiFixPage> {
         padding: const EdgeInsets.all(10),
         children: [
           SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SettingsLabelRow(
-                  label: 'Positioning Timeout',
-                  child: SettingsTextField(
-                    controller: _timeout,
-                    hint: '1~4',
-                    suffix: 'x2.5s',
-                  ),
-                ),
-                const SettingsDivider(),
-                SettingsLabelRow(
-                  label: 'Number Of BSSID',
-                  child: SettingsTextField(
-                    controller: _bssidNumber,
-                    hint: '1~5',
-                  ),
-                ),
-                const SettingsDivider(),
-                SettingsLabelRow(
-                  label: 'WIFI Data Type',
-                  child: BlueValueButton(
-                    text: Lw001OptionLists.wifiDataTypes[_dataTypeIndex],
-                    onTap: () async {
-                      final index = await showBottomPicker(
-                        context: context,
-                        options: Lw001OptionLists.wifiDataTypes,
-                        selectedIndex: _dataTypeIndex,
-                      );
-                      if (index != null) setState(() => _dataTypeIndex = index);
-                    },
-                  ),
-                ),
-              ],
+            child: SettingsLabelRow(
+              label: 'Positioning Timeout',
+              child: SettingsTextField(
+                controller: _timeout,
+                hint: '1~5',
+                maxLength: 1,
+                suffix: 'x2s',
+              ),
+            ),
+          ),
+          SettingsCard(
+            child: SettingsLabelRow(
+              label: 'Number Of BSSID',
+              child: SettingsTextField(
+                controller: _bssidNumber,
+                hint: '1~5',
+                maxLength: 1,
+              ),
             ),
           ),
         ],

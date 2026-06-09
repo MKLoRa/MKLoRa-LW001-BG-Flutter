@@ -1,6 +1,7 @@
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../models/ble_device_info.dart';
+import 'lw001_app_config.dart';
 import 'lw001_ble_client.dart';
 import 'lw001_export_data_store.dart';
 import 'lw001_protocol_api.dart';
@@ -11,12 +12,15 @@ class Lw001DeviceSession {
     required this.client,
     required this.protocol,
     required this.deviceInfoApi,
+    required this.gpsFixType,
   });
 
   final BleDeviceInfo deviceInfo;
   final Lw001BleClient client;
   final Lw001ProtocolApi protocol;
   final Lw001DeviceInfoApi deviceInfoApi;
+  /// 0 = full GPS fix page, non-zero = L GPS fix page (native GPS_FIX_TYPE).
+  final int gpsFixType;
   final Lw001ExportDataStore exportData = Lw001ExportDataStore();
 
   static Lw001DeviceSession? _active;
@@ -45,6 +49,7 @@ class Lw001DeviceSession {
       client: client,
       protocol: Lw001ProtocolApi(client),
       deviceInfoApi: Lw001DeviceInfoApi(client),
+      gpsFixType: Lw001AppConfig.gpsFixType,
     );
     _active = session;
     return session;

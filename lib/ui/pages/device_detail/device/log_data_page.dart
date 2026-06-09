@@ -108,10 +108,12 @@ class _LogDataPageState extends State<LogDataPage> {
   Future<void> _exportSelected() async {
     final files = _logs.where((entry) => entry.selected).map((entry) => XFile(entry.path)).toList();
     if (files.isEmpty) return;
-    await Share.shareXFiles(
-      files,
-      subject: 'Debugger Log',
-      text: 'Debugger Log',
+    await SharePlus.instance.share(
+      ShareParams(
+        files: files,
+        subject: 'Debugger Log',
+        text: 'Debugger Log',
+      ),
     );
   }
 

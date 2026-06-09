@@ -74,7 +74,7 @@ class Lw001DfuService {
             onDfuProcessStarting: (_) => onStatus?.call('DfuProcessStarting...'),
             onEnablingDfuMode: (_) => onStatus?.call('EnablingDfuMode...'),
             onFirmwareValidating: (_) => onStatus?.call('FirmwareValidating...'),
-            onProgressChanged: (_, percent, __, ___, ____, _____) {
+            onProgressChanged: (_, percent, _, _, _, _) {
               onProgress?.call(percent);
               onStatus?.call('Progress:$percent%');
             },
@@ -82,7 +82,7 @@ class Lw001DfuService {
               onStatus?.call('DfuAborted...');
               finishError(Lw001DfuException('DfuAborted'));
             },
-            onError: (_, __, ___, message) {
+            onError: (_, _, _, message) {
               debugPrint('[LW001 DFU] error: $message');
               finishError(
                 Lw001DfuException(

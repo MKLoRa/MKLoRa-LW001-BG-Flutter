@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../../ui/theme/device_detail_theme.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../lora/lora_app_setting_page.dart';
 import '../lora/lora_conn_setting_page.dart';
+import '../pos/pos_ble_and_gps_fix_page.dart';
 import '../pos/pos_ble_fix_page.dart';
-import '../pos/pos_gps_l76c_fix_page.dart';
-import '../pos/pos_gps_lr1110_fix_page.dart';
+import '../pos/pos_gps_fix_l_page.dart';
+import '../pos/pos_gps_fix_page.dart';
 import '../pos/pos_wifi_fix_page.dart';
 
 class LoRaTab extends StatefulWidget {
@@ -38,11 +36,10 @@ class LoRaTabState extends State<LoRaTab> {
         if (!mounted) return;
         setState(() {
           _status = Lw001ParamHelpers.uint8(status.data) == 1 ? 'Connected' : 'Connecting';
-          final regionIndex =
-              Lw001OptionLists.regionDeviceToPicker(Lw001ParamHelpers.uint8(region.data));
+          final regionValue = Lw001ParamHelpers.uint8(region.data);
           final modeIndex = Lw001ParamHelpers.uint8(mode.data) - 1;
-          final regionLabel = regionIndex >= 0 && regionIndex < Lw001OptionLists.loraRegions.length
-              ? Lw001OptionLists.loraRegions[regionIndex]
+          final regionLabel = regionValue >= 0 && regionValue < Lw001OptionLists.loraRegions.length
+              ? Lw001OptionLists.loraRegions[regionValue]
               : 'EU868';
           final modeLabel = modeIndex >= 0 && modeIndex < Lw001OptionLists.loraUploadMode.length
               ? Lw001OptionLists.loraUploadMode[modeIndex]
@@ -138,11 +135,10 @@ class PositionTabState extends State<PositionTab> {
   }
 
   Widget _gpsFixPage() {
-    final deviceType = widget.session.deviceInfo.deviceType;
-    if (deviceType == 0x00) {
-      return PosGpsLR1110FixPage(session: widget.session);
+    if (widget.session.gpsFixType == 0) {
+      return PosGpsFixPage(session: widget.session);
     }
-    return PosGpsL76CFixPage(session: widget.session);
+    return PosGpsFixLPage(session: widget.session);
   }
 
   @override
@@ -175,6 +171,16 @@ class PositionTabState extends State<PositionTab> {
             title: 'GPS Fix',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => _gpsFixPage()),
+            ),
+          ),
+        ),
+        SettingsCard(
+          child: SettingsNavRow(
+            title: 'BLE&GPS',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PosBleAndGpsFixPage(session: widget.session),
+              ),
             ),
           ),
         ),

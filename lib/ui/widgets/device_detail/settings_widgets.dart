@@ -208,6 +208,36 @@ class BlueValueButton extends StatelessWidget {
   }
 }
 
+class SettingsCheckRow extends StatelessWidget {
+  const SettingsCheckRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsLabelRow(
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            value ? Icons.check_box : Icons.check_box_outline_blank,
+            color: value ? DeviceDetailTheme.primary : DeviceDetailTheme.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SettingsTextField extends StatelessWidget {
   const SettingsTextField({
     super.key,
@@ -217,6 +247,7 @@ class SettingsTextField extends StatelessWidget {
     this.width = 120,
     this.suffix,
     this.inputFormatters,
+    this.keyboardType = TextInputType.number,
   });
 
   final TextEditingController controller;
@@ -225,6 +256,7 @@ class SettingsTextField extends StatelessWidget {
   final double width;
   final String? suffix;
   final List<TextInputFormatter>? inputFormatters;
+  final TextInputType keyboardType;
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +268,7 @@ class SettingsTextField extends StatelessWidget {
           child: TextField(
             controller: controller,
             textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
+            keyboardType: keyboardType,
             maxLength: maxLength,
             inputFormatters: inputFormatters,
             decoration: InputDecoration(

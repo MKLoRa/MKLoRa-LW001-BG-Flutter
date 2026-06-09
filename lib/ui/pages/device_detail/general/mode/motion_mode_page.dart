@@ -63,13 +63,19 @@ class _MotionModePageState extends State<MotionModePage> {
       _notifyOnEnd = (modeEvent & 16) == 16;
       _fixOnEnd = (modeEvent & 32) == 32;
       _fixOnStartNumber.text = Lw001ParamHelpers.uint8(startNumber.data).toString();
-      _startStrategy = Lw001ParamHelpers.uint8(startStrategy.data).clamp(0, 2);
+      _startStrategy = Lw001OptionLists.motionPosStrategyPickerIndex(
+        Lw001ParamHelpers.uint8(startStrategy.data),
+      );
       _reportIntervalInTrip.text = Lw001ParamHelpers.int32(tripInterval.data).toString();
-      _tripStrategy = Lw001ParamHelpers.uint8(tripStrategy.data).clamp(0, 7);
+      _tripStrategy = Lw001OptionLists.motionPosStrategyPickerIndex(
+        Lw001ParamHelpers.uint8(tripStrategy.data),
+      );
       _tripEndTimeout.text = Lw001ParamHelpers.uint8(endTimeout.data).toString();
       _fixOnEndNumber.text = Lw001ParamHelpers.uint8(endNumber.data).toString();
-      _reportIntervalOnEnd.text = Lw001ParamHelpers.bytesToInt(endInterval.data).toString();
-      _endStrategy = Lw001ParamHelpers.uint8(endStrategy.data).clamp(0, 2);
+      _reportIntervalOnEnd.text = Lw001ParamHelpers.uint16(endInterval.data).toString();
+      _endStrategy = Lw001OptionLists.motionPosStrategyPickerIndex(
+        Lw001ParamHelpers.uint8(endStrategy.data),
+      );
       setState(() {});
     });
   }
@@ -80,10 +86,10 @@ class _MotionModePageState extends State<MotionModePage> {
     final endTimeout = int.tryParse(_tripEndTimeout.text.trim());
     final endNumber = int.tryParse(_fixOnEndNumber.text.trim());
     final endInterval = int.tryParse(_reportIntervalOnEnd.text.trim());
-    if (startNumber == null || startNumber < 1 || startNumber > 10) return false;
+    if (startNumber == null || startNumber < 1 || startNumber > 255) return false;
     if (tripInterval == null || tripInterval < 10 || tripInterval > 86400) return false;
-    if (endTimeout == null || endTimeout < 1 || endTimeout > 180) return false;
-    if (endNumber == null || endNumber < 1 || endNumber > 10) return false;
+    if (endTimeout == null || endTimeout < 3 || endTimeout > 180) return false;
+    if (endNumber == null || endNumber < 1 || endNumber > 255) return false;
     if (endInterval == null || endInterval < 10 || endInterval > 300) return false;
     return true;
   }
@@ -105,13 +111,19 @@ class _MotionModePageState extends State<MotionModePage> {
 
     final steps = <Future<bool> Function()>[
       () => api.writeMotionModeStartNumber([startNumber]),
-      () => api.writeMotionModeStartPosStrategy([_startStrategy]),
+      () => api.writeMotionModeStartPosStrategy(
+        [Lw001OptionLists.motionPosStrategyDeviceValue(_startStrategy)],
+      ),
       () => api.writeMotionModeTripReportInterval(Lw001ParamHelpers.int32Bytes(tripInterval)),
-      () => api.writeMotionModeTripPosStrategy([_tripStrategy]),
+      () => api.writeMotionModeTripPosStrategy(
+        [Lw001OptionLists.motionPosStrategyDeviceValue(_tripStrategy)],
+      ),
       () => api.writeMotionModeEndTimeout([endTimeout]),
       () => api.writeMotionModeEndNumber([endNumber]),
       () => api.writeMotionModeEndReportInterval(Lw001ParamHelpers.uint16Bytes(endInterval)),
-      () => api.writeMotionModeEndPosStrategy([_endStrategy]),
+      () => api.writeMotionModeEndPosStrategy(
+        [Lw001OptionLists.motionPosStrategyDeviceValue(_endStrategy)],
+      ),
       () => api.writeMotionModeEvent([motionMode]),
     ];
     for (final step in steps) {
@@ -204,8 +216,8 @@ class _MotionModePageState extends State<MotionModePage> {
               topSpacing: true,
               child: SettingsTextField(
                 controller: _fixOnStartNumber,
-                hint: '1~10',
-                maxLength: 2,
+                hint: '1~255',
+                maxLength: 3,
                 width: 80,
               ),
             ),
@@ -213,9 +225,9 @@ class _MotionModePageState extends State<MotionModePage> {
               label: 'Pos-Strategy On Start',
               topSpacing: true,
               child: BlueValueButton(
-                text: Lw001OptionLists.posStrategy3[_startStrategy],
+                text: Lw001OptionLists.motionPosStrategies[_startStrategy],
                 onTap: () => _pickStrategy(
-                  Lw001OptionLists.posStrategy3,
+                  Lw001OptionLists.motionPosStrategies,
                   _startStrategy,
                   (i) => _startStrategy = i,
                 ),
@@ -243,9 +255,9 @@ class _MotionModePageState extends State<MotionModePage> {
               label: 'Pos-Strategy In Trip',
               topSpacing: true,
               child: BlueValueButton(
-                text: Lw001OptionLists.posStrategy8[_tripStrategy],
+                text: Lw001OptionLists.motionPosStrategies[_tripStrategy],
                 onTap: () => _pickStrategy(
-                  Lw001OptionLists.posStrategy8,
+                  Lw001OptionLists.motionPosStrategies,
                   _tripStrategy,
                   (i) => _tripStrategy = i,
                 ),
@@ -263,7 +275,7 @@ class _MotionModePageState extends State<MotionModePage> {
               topSpacing: true,
               child: SettingsTextField(
                 controller: _tripEndTimeout,
-                hint: '1~180',
+                hint: '3~180',
                 maxLength: 3,
                 width: 80,
                 suffix: 'x10s',
@@ -274,7 +286,7 @@ class _MotionModePageState extends State<MotionModePage> {
               topSpacing: true,
               child: SettingsTextField(
                 controller: _fixOnEndNumber,
-                hint: '1~10',
+                hint: '1~255',
                 maxLength: 3,
                 width: 80,
               ),
@@ -294,9 +306,9 @@ class _MotionModePageState extends State<MotionModePage> {
               label: 'Pos-Strategy On End',
               topSpacing: true,
               child: BlueValueButton(
-                text: Lw001OptionLists.posStrategy3[_endStrategy],
+                text: Lw001OptionLists.motionPosStrategies[_endStrategy],
                 onTap: () => _pickStrategy(
-                  Lw001OptionLists.posStrategy3,
+                  Lw001OptionLists.motionPosStrategies,
                   _endStrategy,
                   (i) => _endStrategy = i,
                 ),

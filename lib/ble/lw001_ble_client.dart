@@ -32,6 +32,7 @@ class Lw001BleClient {
       StreamController<Lw001StorageNotifyParseResult>.broadcast();
   final _logNotifyController = StreamController<String>.broadcast();
   var _logNotifySubscribed = false;
+  var _connectionClosed = false;
   StreamSubscription<BluetoothConnectionState>? _connectionStateSubscription;
   Future<void> _requestChain = Future<void>.value();
 
@@ -48,6 +49,7 @@ class Lw001BleClient {
   bool get isConnected => _device?.isConnected ?? false;
 
   Future<void> connectWithRetry(BluetoothDevice device) async {
+    _connectionClosed = false;
     _device = device;
     final deadline = DateTime.now().add(Lw001ProtocolConstants.connectTotalTimeout);
     Object? lastError;
@@ -91,6 +93,7 @@ class Lw001BleClient {
   }
 
   Future<void> disconnect() async {
+    _markConnectionClosed();
     await disableLogNotify();
     await _clearSubscriptions();
     final device = _device;
@@ -216,7 +219,11 @@ class Lw001BleClient {
     }
     await _notifySubscriptions['log']?.cancel();
     _notifySubscriptions.remove('log');
-    await characteristic.setNotifyValue(false);
+    try {
+      await characteristic.setNotifyValue(false);
+    } on FlutterBluePlusException {
+      // Device may already be disconnected during teardown.
+    }
     _logNotifySubscribed = false;
   }
 
@@ -279,6 +286,7 @@ class Lw001BleClient {
       Lw001ProtocolLogger.logDisconnectNotify(value);
       final event = Lw001DisconnectEvent.fromNotificationBytes(value);
       if (event != null) {
+        _markConnectionClosed();
         _disconnectController.add(event);
       }
       return;
@@ -339,7 +347,12 @@ class Lw001BleClient {
           payload: payload,
         );
         final withoutResponse = _shouldWriteWithoutResponse(characteristic);
-        await characteristic.write(payload, withoutResponse: withoutResponse);
+        try {
+          await characteristic.write(payload, withoutResponse: withoutResponse);
+        } on FlutterBluePlusException catch (error) {
+          _markConnectionClosed();
+          throw Lw001ProtocolException(_connectionErrorMessage(error));
+        }
         final response = await completer.future.timeout(
           Lw001ProtocolConstants.requestTimeout,
           onTimeout: () {
@@ -360,9 +373,44 @@ class Lw001BleClient {
   }
 
   Future<T> _enqueueRequest<T>(Future<T> Function() action) {
-    final task = _requestChain.then((_) => action());
+    final task = _requestChain.then((_) async {
+      _ensureConnected();
+      try {
+        return await action();
+      } on FlutterBluePlusException catch (error) {
+        _markConnectionClosed();
+        throw Lw001ProtocolException(_connectionErrorMessage(error));
+      }
+    });
     _requestChain = task.then((_) {}, onError: (_) {});
     return task;
+  }
+
+  void _ensureConnected() {
+    if (_connectionClosed || !isConnected) {
+      throw Lw001ProtocolException.connectionClosed();
+    }
+  }
+
+  void _markConnectionClosed() {
+    if (_connectionClosed) {
+      return;
+    }
+    _connectionClosed = true;
+    for (final completer in _pendingRequests.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(Lw001ProtocolException.connectionClosed());
+      }
+    }
+    _pendingRequests.clear();
+    _packetBuffers.clear();
+  }
+
+  String _connectionErrorMessage(FlutterBluePlusException error) {
+    if (error.code == 6 || error.toString().contains('not connected')) {
+      return Lw001ProtocolException.connectionClosedMessage;
+    }
+    return error.toString();
   }
 
   bool _shouldWriteWithoutResponse(BluetoothCharacteristic characteristic) {
@@ -450,6 +498,7 @@ class Lw001BleClient {
     _connectionStateSubscription?.cancel();
     _connectionStateSubscription = device.connectionState.listen((state) {
       if (state == BluetoothConnectionState.disconnected) {
+        _markConnectionClosed();
         _disconnectController.add(Lw001DisconnectEvent.generic);
       }
     });
@@ -462,15 +511,6 @@ class Lw001BleClient {
       await subscription.cancel();
     }
     _notifySubscriptions.clear();
-    for (final completer in _pendingRequests.values) {
-      if (!completer.isCompleted) {
-        completer.completeError(
-          Lw001ProtocolException('Connection closed'),
-        );
-      }
-    }
-    _pendingRequests.clear();
-    _packetBuffers.clear();
   }
 }
 
@@ -494,7 +534,14 @@ class Lw001ParamResult {
 class Lw001ProtocolException implements Exception {
   Lw001ProtocolException(this.message);
 
+  static const connectionClosedMessage = 'Connection closed';
+
+  factory Lw001ProtocolException.connectionClosed() =>
+      Lw001ProtocolException(connectionClosedMessage);
+
   final String message;
+
+  bool get isConnectionClosed => message == connectionClosedMessage;
 
   @override
   String toString() => 'Lw001ProtocolException: $message';

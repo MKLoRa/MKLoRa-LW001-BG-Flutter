@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/common_confirm_dialog.dart';
 import '../../../../../ui/widgets/device_detail/bottom_picker_dialog.dart';
@@ -10,8 +8,8 @@ import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../../../../../viewmodels/ble_scan_view_model.dart';
 import '../device/export_data_page.dart';
 import '../device/indicator_settings_page.dart';
+import '../device/on_off_settings_page.dart';
 import '../device/system_info_page.dart';
-import '../device_detail_utils.dart';
 
 class DeviceTab extends StatefulWidget {
   const DeviceTab({super.key, required this.session});
@@ -170,6 +168,16 @@ class DeviceTabState extends State<DeviceTab> {
                 onChanged: _toggleLowPowerPayload,
               ),
             ],
+          ),
+        ),
+        SettingsCard(
+          child: SettingsNavRow(
+            title: 'On/Off',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OnOffSettingsPage(session: widget.session),
+              ),
+            ),
           ),
         ),
         SettingsCard(

@@ -4,9 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../ble/lw001.dart';
-import '../../../../ble/lw001_device_session.dart';
-import '../../../../ble/lw001_param_helpers.dart';
-import '../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../dfu/lw001_dfu_coordinator.dart';
 import '../../../../dfu/lw001_dfu_service.dart';
 import '../../../../dfu/lw001_dfu_utils.dart';
@@ -41,6 +38,7 @@ class _SystemInfoPageState extends State<SystemInfoPage> {
   String _hardware = '-';
   String _model = '-';
   String _mac = '-';
+  String _batteryVoltage = '-';
   String _advName = '';
   var _showBatteryConsume = false;
   var _dfuRunning = false;
@@ -59,6 +57,7 @@ class _SystemInfoPageState extends State<SystemInfoPage> {
       final gatt = widget.session.deviceInfoApi;
       final advName = await api.readAdvName();
       final mac = await api.readChipMac();
+      final battery = await api.readBatteryPower();
       final model = await gatt.readModelNumber();
       final software = await gatt.readSoftwareRevision();
       final firmware = await gatt.readFirmwareRevision();
@@ -69,6 +68,7 @@ class _SystemInfoPageState extends State<SystemInfoPage> {
         _advName = Lw001ParamHelpers.bytesToString(advName.data);
         _mac = Lw001ParamHelpers.formatMac(mac.data);
         if (_mac.isEmpty) _mac = '-';
+        _batteryVoltage = Lw001ParamHelpers.formatBatteryVoltage(battery.data);
         _model = model.isEmpty ? '-' : model;
         _software = software.isEmpty ? '-' : software;
         _firmware = firmware.isEmpty ? '-' : firmware;
@@ -156,6 +156,11 @@ class _SystemInfoPageState extends State<SystemInfoPage> {
     try {
       Lw001DfuCoordinator.begin(mac: _mac);
       await widget.session.disconnect();
+      if (!mounted) {
+        setState(() => _dfuRunning = false);
+        Lw001DfuCoordinator.end();
+        return;
+      }
 
       progress = await showDfuProgressDialog(context);
       await Lw001DfuService.start(
@@ -280,6 +285,10 @@ class _SystemInfoPageState extends State<SystemInfoPage> {
                 _infoRow('Hardware Version', _hardware),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+          SettingsCard(
+            child: _infoRow('Battery Voltage', _batteryVoltage),
           ),
           const SizedBox(height: 10),
           SettingsCard(

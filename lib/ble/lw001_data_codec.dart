@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'lw001_param_helpers.dart';
 
 class Lw001PayloadConfig {
@@ -28,12 +30,9 @@ class Lw001TimePoint {
   int toMinutes() => hour * 60 + minute;
 
   static Lw001TimePoint fromMinutes(int value) {
-    if (value == 0) {
-      return Lw001TimePoint(hour: 0, minute: 0);
-    }
     final hour = value ~/ 60;
     final minute = value % 60;
-    return Lw001TimePoint(hour: hour == 24 ? 0 : hour, minute: minute);
+    return Lw001TimePoint(hour: hour, minute: minute);
   }
 }
 
@@ -284,27 +283,26 @@ class Lw001DataCodec {
     };
   }
 
-  /// LW001-BG battery consume block.
+  /// LW001-BG battery consume block (44-byte payload, native BatteryConsumeActivity).
   static Map<String, dynamic>? decodeBatteryConsumeInfo(List<int> data) {
-    if (data.length < 48) {
+    if (data.length < 44) {
       return null;
     }
     int readField(int offset) =>
         Lw001ParamHelpers.bytesToInt(data.sublist(offset, offset + 4));
-    final consumeRaw = readField(44);
+    final consumeRaw = readField(32);
     return {
       'runtime': readField(0),
       'advTimes': readField(4),
       'axisDuration': readField(8),
       'bleFixDuration': readField(12),
       'wifiFixDuration': readField(16),
-      'gpsL76FixDuration': readField(20),
-      'gpsLrFixDuration': readField(24),
-      'staticPosPayload': readField(28),
-      'motionPosPayload': readField(32),
-      'loraTransmissionTimes': readField(36),
-      'loraPower': readField(40),
+      'gpsFixDuration': readField(20),
+      'loraTransmissionTimes': readField(24),
+      'loraPower': readField(28),
       'batteryConsumeMah': consumeRaw * 0.001,
+      'staticPosPayload': readField(36),
+      'motionPosPayload': readField(40),
     };
   }
 
@@ -357,4 +355,214 @@ class Lw001DataCodec {
       [adr ? 1 : 0, 1, dr1, dr2];
 
   static List<int> encodeAccCondition(int threshold, int duration) => [threshold, duration];
+}
+
+class Lw001FilterStringSetting {
+  const Lw001FilterStringSetting({
+    this.enabled = false,
+    this.whitelist = false,
+    this.value = '',
+  });
+
+  final bool enabled;
+  final bool whitelist;
+  final String value;
+}
+
+class Lw001FilterRangeSetting {
+  const Lw001FilterRangeSetting({
+    this.enabled = false,
+    this.whitelist = false,
+    this.min = 0,
+    this.max = 0,
+  });
+
+  final bool enabled;
+  final bool whitelist;
+  final int min;
+  final int max;
+}
+
+class Lw001RawDataFilterRule {
+  Lw001RawDataFilterRule({
+    this.dataTypeHex = '',
+    this.min = 0,
+    this.max = 0,
+    this.rawDataHex = '',
+  });
+
+  String dataTypeHex;
+  int min;
+  int max;
+  String rawDataHex;
+}
+
+class Lw001FilterPayloadCodec {
+  Lw001FilterPayloadCodec._();
+
+  static Lw001FilterStringSetting parseStringPayload(List<int> data) {
+    if (data.isEmpty || (data[0] & 0xFF) == 0) {
+      return const Lw001FilterStringSetting();
+    }
+    final flag = data[0] & 0xFF;
+    return Lw001FilterStringSetting(
+      enabled: true,
+      whitelist: flag > 1,
+      value: data.length > 1 ? String.fromCharCodes(data.sublist(1)) : '',
+    );
+  }
+
+  static Lw001FilterStringSetting parseHexPayload(List<int> data) {
+    if (data.isEmpty || (data[0] & 0xFF) == 0) {
+      return const Lw001FilterStringSetting();
+    }
+    final flag = data[0] & 0xFF;
+    return Lw001FilterStringSetting(
+      enabled: true,
+      whitelist: flag > 1,
+      value: data.length > 1 ? Lw001ParamHelpers.bytesToHex(data.sublist(1)) : '',
+    );
+  }
+
+  static List<int> encodeStringPayload({
+    required bool enabled,
+    required bool whitelist,
+    required String value,
+    required bool hex,
+  }) {
+    if (!enabled || value.isEmpty) {
+      return const [0];
+    }
+    final bytes = hex ? Lw001ParamHelpers.hexToBytes(value) : utf8.encode(value);
+    return [whitelist ? 2 : 1, ...bytes];
+  }
+
+  static Lw001FilterRangeSetting parseRangePayload(List<int> data) {
+    if (data.isEmpty || (data[0] & 0xFF) == 0) {
+      return const Lw001FilterRangeSetting();
+    }
+    final flag = data[0] & 0xFF;
+    return Lw001FilterRangeSetting(
+      enabled: true,
+      whitelist: flag > 1,
+      min: data.length > 2 ? Lw001ParamHelpers.uint16(data.sublist(1, 3)) : 0,
+      max: data.length > 4 ? Lw001ParamHelpers.uint16(data.sublist(3, 5)) : 0,
+    );
+  }
+
+  static List<int> encodeRangePayload({
+    required bool enabled,
+    required bool whitelist,
+    required int min,
+    required int max,
+  }) {
+    if (!enabled) {
+      return const [0];
+    }
+    return [
+      whitelist ? 2 : 1,
+      ...Lw001ParamHelpers.uint16Bytes(min),
+      ...Lw001ParamHelpers.uint16Bytes(max),
+    ];
+  }
+
+  static List<Lw001RawDataFilterRule> parseRawDataRules(List<int> data) {
+    if (data.isEmpty || (data[0] & 0xFF) == 0) {
+      return [];
+    }
+    final rules = <Lw001RawDataFilterRule>[];
+    var index = 1;
+    while (index < data.length) {
+      final filterLength = data[index] & 0xFF;
+      index++;
+      if (index >= data.length) break;
+      final dataType = data[index] & 0xFF;
+      index++;
+      if (index >= data.length) break;
+      final min = data[index] & 0xFF;
+      index++;
+      if (index >= data.length) break;
+      final max = data[index] & 0xFF;
+      index++;
+      final payloadLength = filterLength - 3;
+      var rawData = '';
+      if (payloadLength > 0 && index + payloadLength <= data.length) {
+        rawData = Lw001ParamHelpers.bytesToHex(data.sublist(index, index + payloadLength));
+        index += payloadLength;
+      }
+      rules.add(
+        Lw001RawDataFilterRule(
+          dataTypeHex: dataType.toRadixString(16).padLeft(2, '0').toUpperCase(),
+          min: min,
+          max: max,
+          rawDataHex: rawData,
+        ),
+      );
+    }
+    return rules;
+  }
+
+  static bool rawDataWhitelistFromPayload(List<int> data) =>
+      data.isNotEmpty && (data[0] & 0xFF) > 1;
+
+  static bool rawDataEnabledFromPayload(List<int> data) =>
+      data.isNotEmpty && (data[0] & 0xFF) != 0;
+
+  static List<int> encodeRawDataPayload({
+    required bool enabled,
+    required bool whitelist,
+    required List<Lw001RawDataFilterRule> rules,
+  }) {
+    if (!enabled || rules.isEmpty) {
+      return const [0];
+    }
+    final body = <int>[whitelist ? 2 : 1];
+    for (final rule in rules) {
+      final rawBytes = Lw001ParamHelpers.hexToBytes(rule.rawDataHex);
+      final dataType = int.tryParse(rule.dataTypeHex, radix: 16) ?? 0;
+      final filterLength = 3 + rawBytes.length;
+      body
+        ..add(filterLength & 0xFF)
+        ..add(dataType & 0xFF)
+        ..add(rule.min & 0xFF)
+        ..add(rule.max & 0xFF)
+        ..addAll(rawBytes);
+    }
+    return body;
+  }
+
+  static bool validateRawDataRules(List<Lw001RawDataFilterRule> rules) {
+    if (rules.isEmpty) {
+      return false;
+    }
+    for (final rule in rules) {
+      final dataTypeStr = rule.dataTypeHex.trim();
+      if (dataTypeStr.isEmpty) {
+        return false;
+      }
+      final dataType = int.tryParse(dataTypeStr, radix: 16);
+      if (dataType == null) {
+        return false;
+      }
+      final rawData = rule.rawDataHex.trim();
+      if (rawData.isEmpty || rawData.length.isOdd) {
+        return false;
+      }
+      final min = rule.min;
+      final max = rule.max;
+      if (min == 0 && max != 0) {
+        return false;
+      }
+      if (min > 62 || max > 62 || max < min) {
+        return false;
+      }
+      if (min > 0) {
+        final interval = max - min;
+        if (rawData.length != (interval + 1) * 2) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 }

@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../device_detail_utils.dart';
@@ -17,7 +14,7 @@ class LoRaAppSettingPage extends StatefulWidget {
 
 class _LoRaAppSettingPageState extends State<LoRaAppSettingPage> {
   final _syncInterval = TextEditingController();
-  final _networkCheck = TextEditingController();
+  final _reconnectInterval = TextEditingController();
 
   @override
   void initState() {
@@ -29,17 +26,17 @@ class _LoRaAppSettingPageState extends State<LoRaAppSettingPage> {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
       final sync = await api.readLoraTimeSyncInterval();
-      final network = await api.readLoraNetworkCheckInterval();
+      final reconnect = await api.readLoraReconnectInterval();
       if (!mounted) return;
       _syncInterval.text = Lw001ParamHelpers.uint8(sync.data).toString();
-      _networkCheck.text = Lw001ParamHelpers.uint8(network.data).toString();
+      _reconnectInterval.text = Lw001ParamHelpers.uint8(reconnect.data).toString();
     });
   }
 
   Future<void> _save() async {
     final sync = int.tryParse(_syncInterval.text.trim());
-    final network = int.tryParse(_networkCheck.text.trim());
-    if (sync == null || sync > 255 || network == null || network > 255) {
+    final reconnect = int.tryParse(_reconnectInterval.text.trim());
+    if (sync == null || sync > 255 || reconnect == null || reconnect > 30) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Para error!')));
       return;
     }
@@ -47,7 +44,7 @@ class _LoRaAppSettingPageState extends State<LoRaAppSettingPage> {
       final api = widget.session.protocol;
       final ok = (await Future.wait([
         api.writeLoraTimeSyncInterval([sync]),
-        api.writeLoraNetworkCheckInterval([network]),
+        api.writeLoraReconnectInterval([reconnect]),
       ])).every((r) => r);
       if (mounted) await saveWithToast(context, () async => ok);
     });
@@ -56,7 +53,7 @@ class _LoRaAppSettingPageState extends State<LoRaAppSettingPage> {
   @override
   void dispose() {
     _syncInterval.dispose();
-    _networkCheck.dispose();
+    _reconnectInterval.dispose();
     super.dispose();
   }
 
@@ -69,8 +66,8 @@ class _LoRaAppSettingPageState extends State<LoRaAppSettingPage> {
       body: ListView(
         padding: const EdgeInsets.all(10),
         children: [
-          SettingsCard(child: SettingsLabelRow(label: 'Time Sync Interval', child: SettingsTextField(controller: _syncInterval, hint: '0~255', maxLength: 3, suffix: 'x30mins'))),
-          SettingsCard(child: SettingsLabelRow(label: 'Network Check Interval', child: SettingsTextField(controller: _networkCheck, hint: '0~255', maxLength: 3, suffix: 'x30mins'))),
+          SettingsCard(child: SettingsLabelRow(label: 'Time Sync Interval', child: SettingsTextField(controller: _syncInterval, hint: '0~255', maxLength: 3, suffix: 'H'))),
+          SettingsCard(child: SettingsLabelRow(label: 'Reconnect Interval', child: SettingsTextField(controller: _reconnectInterval, hint: '0~30', maxLength: 2, suffix: 'Days'))),
         ],
       ),
     );

@@ -32,7 +32,7 @@ class _BatteryConsumePageState extends State<BatteryConsumePage> {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
       final results = await Future.wait([
-        api.readBatteryInfoNew(),
+        api.readBatteryInfo(),
         api.readBatteryInfoAll(),
         api.readBatteryInfoLast(),
       ]);
@@ -108,15 +108,20 @@ class _BatteryConsumePageState extends State<BatteryConsumePage> {
             _line('Axis Duration', '${info['axisDuration']} s'),
             _line('BLE Fix Duration', '${info['bleFixDuration']} s'),
             _line('WiFi Fix Duration', '${info['wifiFixDuration']} s'),
-            _line('GPS L76 Fix Duration', '${info['gpsL76FixDuration']} s'),
-            _line('GPS LR1110 Fix Duration', '${info['gpsLrFixDuration']} s'),
-            _line('Static Pos Payload', '${info['staticPosPayload']} times'),
-            _line('Motion Pos Payload', '${info['motionPosPayload']} times'),
+            _line('GPS Fix Duration', '${info['gpsFixDuration']} s'),
             _line('LoRa Transmission Times', '${info['loraTransmissionTimes']} times'),
             _line('LoRa Power', '${info['loraPower']} mAS'),
             _line(
               'Battery Consumption',
               '${Lw001DataCodec.formatBatteryConsumeMah(info['batteryConsumeMah'] as double)} mAH',
+            ),
+            _line(
+              'Motion Mode Static Pos Report Num',
+              '${info['staticPosPayload']} pieces of payload 1',
+            ),
+            _line(
+              'Motion Mode Movement Pos Report Num',
+              '${info['motionPosPayload']} pieces of payload 2',
             ),
           ],
         ],

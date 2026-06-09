@@ -1,18 +1,12 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import 'package:lw001bg_flutter/ble/lw001_device_session.dart';
-import 'package:lw001bg_flutter/ble/lw001_option_lists.dart';
-import 'package:lw001bg_flutter/ble/lw001_param_helpers.dart';
-import 'package:lw001bg_flutter/ble/lw001_protocol_named_api.dart';
-import 'package:lw001bg_flutter/ui/theme/device_detail_theme.dart';
-import 'package:lw001bg_flutter/ui/widgets/ble_change_password_dialog.dart';
-import 'package:lw001bg_flutter/ui/widgets/ble_loading_overlay.dart';
-import 'package:lw001bg_flutter/ui/widgets/device_detail/settings_widgets.dart';
-
+import '../../../../../ble/lw001.dart';
+import '../../../../../ui/widgets/ble_loading_overlay.dart';
+import '../../../../../ui/widgets/common_confirm_dialog.dart';
+import '../../../../../ui/widgets/device_detail/bottom_picker_dialog.dart';
+import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../device_detail_utils.dart';
+import 'broadcast_content_page.dart';
 
 class BleSettingsPage extends StatefulWidget {
   const BleSettingsPage({super.key, required this.session});
@@ -23,11 +17,12 @@ class BleSettingsPage extends StatefulWidget {
 }
 
 class _BleSettingsPageState extends State<BleSettingsPage> {
-  final _advName = TextEditingController();
-  final _timeout = TextEditingController();
-  bool _passwordVerify = false;
-  bool _passwordVerifyOnDevice = false;
-  int _txPowerIndex = 6;
+  final _advInterval = TextEditingController();
+  final _advTimeout = TextEditingController();
+
+  var _beaconMode = false;
+  var _connectable = false;
+  var _scanTypeIndex = 0;
 
   @override
   void initState() {
@@ -38,74 +33,97 @@ class _BleSettingsPageState extends State<BleSettingsPage> {
   Future<void> _load() async {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
-      final results = await Future.wait([
-        api.readAdvName(),
-        api.readAdvTxPower(),
-        api.readAdvTimeout(),
-        api.readPasswordVerifyEnable(),
-      ]);
+      final beacon = await api.readBeaconEnable();
+      final connectable = await api.readConnectable();
+      final interval = await api.readAdvInterval();
+      final timeout = await api.readAdvTimeout();
+      final scanType = await api.readBleScanType();
       if (!mounted) return;
-      _advName.text = Lw001ParamHelpers.bytesToString(results[0].data);
-      final txPower = Lw001ParamHelpers.byte0(results[1].data);
-      _txPowerIndex = Lw001OptionLists.txPowerLevels.indexOf(txPower);
-      if (_txPowerIndex < 0) _txPowerIndex = 6;
-      _timeout.text = Lw001ParamHelpers.uint8(results[2].data).toString();
-      _passwordVerify = Lw001ParamHelpers.uint8(results[3].data) == 1;
-      _passwordVerifyOnDevice = _passwordVerify;
+      _beaconMode = Lw001ParamHelpers.uint8(beacon.data) == 1;
+      _connectable = Lw001ParamHelpers.uint8(connectable.data) == 1;
+      _advInterval.text = Lw001ParamHelpers.uint8(interval.data).toString();
+      _advTimeout.text = Lw001ParamHelpers.uint8(timeout.data).toString();
+      _scanTypeIndex = Lw001OptionLists.bleScanTypePickerIndex(
+        Lw001ParamHelpers.uint8(scanType.data),
+      );
       setState(() {});
     });
   }
 
+  Future<void> _toggleConnectable() async {
+    final message = _connectable
+        ? 'Are you sure to make the device unconnectable？'
+        : 'Are you sure to make the device connectable？';
+    final ok = await showCommonConfirmDialog(
+      context: context,
+      title: 'Warning!',
+      message: message,
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _connectable = !_connectable);
+  }
+
+  Future<void> _pickScanType() async {
+    final index = await showBottomPicker(
+      context: context,
+      options: Lw001OptionLists.bleScanTypes,
+      selectedIndex: _scanTypeIndex,
+    );
+    if (index != null) setState(() => _scanTypeIndex = index);
+  }
+
+  static const _saveFailedMessage =
+      'Opps！Save failed. Please check the input characters and try again.';
+
   bool _validate() {
-    final timeout = int.tryParse(_timeout.text.trim());
-    return timeout != null && timeout >= 1 && timeout <= 60;
+    if (_beaconMode) {
+      final interval = int.tryParse(_advInterval.text.trim());
+      if (interval == null || interval < 1 || interval > 100) return false;
+    } else {
+      final timeout = int.tryParse(_advTimeout.text.trim());
+      if (timeout == null || timeout < 1 || timeout > 60) return false;
+    }
+    return true;
   }
 
   Future<void> _save() async {
     if (!_validate()) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Para error!')),
+          const SnackBar(content: Text(_saveFailedMessage)),
         );
       }
       return;
     }
+    final interval = int.tryParse(_advInterval.text.trim()) ?? 1;
+    final timeout = int.tryParse(_advTimeout.text.trim()) ?? 1;
+    final scanType = Lw001OptionLists.bleScanTypeDeviceValue(_scanTypeIndex);
+
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
-      final ok = (await Future.wait([
-        api.writeAdvName(utf8.encode(_advName.text)),
-        api.writeAdvTimeout([int.parse(_timeout.text.trim())]),
-        api.writeAdvTxPower([Lw001OptionLists.txPowerLevels[_txPowerIndex]]),
-        api.writePasswordVerifyEnable([_passwordVerify ? 1 : 0]),
-      ])).every((r) => r);
-      if (mounted) await saveWithToast(context, () async => ok);
-    });
-  }
-
-  Future<void> _changePassword() async {
-    if (!_passwordVerifyOnDevice && !_passwordVerify) {
-      return;
-    }
-    final password = await showBleChangePasswordDialog(context: context);
-    if (password == null || !mounted) return;
-    await runWithBleLoading(context, () async {
-      final ok = await widget.session.protocol.changePassword(utf8.encode(password));
+      var ok = await api.writeBeaconEnable([_beaconMode ? 1 : 0]);
+      if (_beaconMode) {
+        ok = ok && await api.writeConnectable([_connectable ? 1 : 0]);
+        ok = ok && await api.writeAdvInterval([interval]);
+      } else {
+        ok = ok && await api.writeAdvTimeout([timeout]);
+      }
+      ok = ok && await api.writeBleScanType([scanType]);
       if (mounted) await saveWithToast(context, () async => ok);
     });
   }
 
   @override
   void dispose() {
-    _advName.dispose();
-    _timeout.dispose();
+    _advInterval.dispose();
+    _advTimeout.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final txPower = Lw001OptionLists.txPowerLevels[_txPowerIndex];
     return DetailScaffold(
-      title: 'BLE Settings',
+      title: 'Bluetooth Settings',
       showSave: true,
       onSave: _save,
       body: ListView(
@@ -115,96 +133,59 @@ class _BleSettingsPageState extends State<BleSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SettingsLabelRow(
-                  label: 'ADV Name',
-                  child: Expanded(
-                    child: TextField(
-                      controller: _advName,
-                      maxLength: 16,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[ -~]')),
-                      ],
-                      decoration: const InputDecoration(
-                        hintText: '0 ~ 16Characters',
-                        counterText: '',
-                        border: UnderlineInputBorder(),
-                        isDense: true,
-                      ),
+                SettingsNavRow(
+                  title: 'Broadcast Content',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BroadcastContentPage(session: widget.session),
                     ),
                   ),
                 ),
                 const SettingsDivider(),
-                const Text(
-                  'Tx Power',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: DeviceDetailTheme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  Lw001OptionLists.txPowerRangeHint,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: DeviceDetailTheme.textSecondary,
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Slider(
-                        value: _txPowerIndex.toDouble(),
-                        min: 0,
-                        max: (Lw001OptionLists.txPowerLevels.length - 1).toDouble(),
-                        activeColor: DeviceDetailTheme.primary,
-                        onChanged: (v) => setState(() => _txPowerIndex = v.round()),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 70,
-                      child: Text(
-                        '${txPower}dBm',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: DeviceDetailTheme.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SettingsDivider(),
-                SettingsLabelRow(
-                  label: 'Broadcast Timeout',
-                  child: SettingsTextField(
-                    controller: _timeout,
-                    hint: '1~60',
-                    suffix: 'Mins',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
                 SettingsSwitchRow(
-                  label: 'Login Password',
-                  value: _passwordVerify,
-                  onChanged: (v) => setState(() => _passwordVerify = v),
+                  label: 'Beacon Mode',
+                  value: _beaconMode,
+                  onChanged: (value) => setState(() => _beaconMode = value),
                 ),
-                if (_passwordVerify) ...[
+                if (_beaconMode) ...[
                   const SettingsDivider(),
-                  SettingsNavRow(
-                    title: 'Change Password',
-                    onTap: _changePassword,
+                  SettingsSwitchRow(
+                    label: 'Connectable',
+                    value: _connectable,
+                    onChanged: (_) => _toggleConnectable(),
+                  ),
+                  const SettingsDivider(),
+                  SettingsLabelRow(
+                    label: 'ADV Interval',
+                    child: SettingsTextField(
+                      controller: _advInterval,
+                      hint: '1~100',
+                      maxLength: 3,
+                      suffix: 'x 100ms',
+                    ),
+                  ),
+                ] else ...[
+                  const SettingsDivider(),
+                  SettingsLabelRow(
+                    label: 'Broadcast Timeout',
+                    child: SettingsTextField(
+                      controller: _advTimeout,
+                      hint: '1~60',
+                      maxLength: 2,
+                      suffix: 'Mins',
+                    ),
                   ),
                 ],
               ],
+            ),
+          ),
+          SettingsCard(
+            child: SettingsLabelRow(
+              label: 'Scanning Type/PHY',
+              child: BlueValueButton(
+                text: Lw001OptionLists.bleScanTypes[_scanTypeIndex],
+                onTap: _pickScanType,
+              ),
             ),
           ),
         ],

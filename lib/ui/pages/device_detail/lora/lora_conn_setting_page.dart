@@ -1,11 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../ble/lw001.dart';
-import '../../../../../ble/lw001_data_codec.dart';
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_lora_conn_helpers.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/device_detail/bottom_picker_dialog.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
@@ -31,7 +26,7 @@ class _LoRaConnSettingPageState extends State<LoRaConnSettingPage> {
   final _adrAckDelay = TextEditingController();
 
   int _modeIndex = 1;
-  int _regionPicker = 2;
+  int _selectedRegion = 5;
   int _messageTypeIndex = 0;
   int _maxRetransIndex = 0;
   bool _advanced = false;
@@ -47,56 +42,50 @@ class _LoRaConnSettingPageState extends State<LoRaConnSettingPage> {
   Future<void> _load() async {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
-      final results = await Future.wait([
-        api.readLoraMode(),
-        api.readLoraDevEui(),
-        api.readLoraAppEui(),
-        api.readLoraAppKey(),
-        api.readLoraDevAddr(),
-        api.readLoraAppSkey(),
-        api.readLoraNwkSkey(),
-        api.readLoraRegion(),
-        api.readLoraCh(),
-        api.readLoraDutycycle(),
-        api.readLoraDr(),
-        api.readLoraAdrAckLimit(),
-        api.readLoraAdrAckDelay(),
-        api.readLoraUplinkStrategy(),
-        api.readLoraMessageType(),
-        api.readLoraMaxRetransmissionTimes(),
-      ]);
+      final mode = await api.readLoraMode();
+      final devEui = await api.readLoraDevEui();
+      final appEui = await api.readLoraAppEui();
+      final appKey = await api.readLoraAppKey();
+      final devAddr = await api.readLoraDevAddr();
+      final appSkey = await api.readLoraAppSkey();
+      final nwkSkey = await api.readLoraNwkSkey();
+      final regionResult = await api.readLoraRegion();
+      final ch = await api.readLoraCh();
+      final dutyCycle = await api.readLoraDutycycle();
+      final dr = await api.readLoraDr();
+      final adrAckLimit = await api.readLoraAdrAckLimit();
+      final adrAckDelay = await api.readLoraAdrAckDelay();
+      final strategy = await api.readLoraUplinkStrategy();
+      final messageType = await api.readLoraMessageType();
+      final retrans = await api.readLoraMaxRetransmissionTimes();
       if (!mounted) return;
-      final mode = Lw001ParamHelpers.uint8(results[0].data);
-      _modeIndex = (mode - 1).clamp(0, 1);
-      _devEui.text = Lw001ParamHelpers.bytesToHex(results[1].data);
-      _appEui.text = Lw001ParamHelpers.bytesToHex(results[2].data);
-      _appKey.text = Lw001ParamHelpers.bytesToHex(results[3].data);
-      _devAddr.text = Lw001ParamHelpers.bytesToHex(results[4].data);
-      _appSkey.text = Lw001ParamHelpers.bytesToHex(results[5].data);
-      _nwkSkey.text = Lw001ParamHelpers.bytesToHex(results[6].data);
-      final region = Lw001ParamHelpers.uint8(results[7].data);
-      _regionPicker = Lw001LoraConnHelpers.pickerFromRegion(region);
+      _modeIndex = (Lw001ParamHelpers.uint8(mode.data) - 1).clamp(0, 1);
+      _devEui.text = Lw001ParamHelpers.bytesToHex(devEui.data);
+      _appEui.text = Lw001ParamHelpers.bytesToHex(appEui.data);
+      _appKey.text = Lw001ParamHelpers.bytesToHex(appKey.data);
+      _devAddr.text = Lw001ParamHelpers.bytesToHex(devAddr.data);
+      _appSkey.text = Lw001ParamHelpers.bytesToHex(appSkey.data);
+      _nwkSkey.text = Lw001ParamHelpers.bytesToHex(nwkSkey.data);
+      final region = Lw001ParamHelpers.uint8(regionResult.data);
+      _selectedRegion = region.clamp(0, Lw001OptionLists.loraRegions.length - 1);
       Lw001LoraConnHelpers.applyRegion(_state, region);
-      final ch = results[8].data;
-      if (ch.length >= 2) {
-        _state.ch1 = ch[0];
-        _state.ch2 = ch[1];
+      if (ch.data.length >= 2) {
+        _state.ch1 = ch.data[0];
+        _state.ch2 = ch.data[1];
       }
-      _dutyCycle = Lw001ParamHelpers.uint8(results[9].data) == 1;
-      _state.dr = Lw001ParamHelpers.uint8(results[10].data);
-      _adrAckLimit.text = Lw001ParamHelpers.uint8(results[11].data).toString();
-      _adrAckDelay.text = Lw001ParamHelpers.uint8(results[12].data).toString();
-      final strategy = results[13].data;
-      if (strategy.isNotEmpty) {
-        _adr = Lw001ParamHelpers.uint8(strategy) == 1;
-        if (strategy.length >= 4) {
-          _state.dr1 = strategy[2];
-          _state.dr2 = strategy[3];
+      _dutyCycle = Lw001ParamHelpers.uint8(dutyCycle.data) == 1;
+      _state.dr = Lw001ParamHelpers.uint8(dr.data);
+      _adrAckLimit.text = Lw001ParamHelpers.uint8(adrAckLimit.data).toString();
+      _adrAckDelay.text = Lw001ParamHelpers.uint8(adrAckDelay.data).toString();
+      if (strategy.data.isNotEmpty) {
+        _adr = Lw001ParamHelpers.uint8(strategy.data) == 1;
+        if (strategy.data.length >= 4) {
+          _state.dr1 = strategy.data[2];
+          _state.dr2 = strategy.data[3];
         }
       }
-      _messageTypeIndex = Lw001ParamHelpers.uint8(results[14].data).clamp(0, 1);
-      final retrans = Lw001ParamHelpers.uint8(results[15].data);
-      _maxRetransIndex = (retrans - 1).clamp(0, 3);
+      _messageTypeIndex = Lw001ParamHelpers.uint8(messageType.data).clamp(0, 1);
+      _maxRetransIndex = (Lw001ParamHelpers.uint8(retrans.data) - 1).clamp(0, 3);
       setState(() {});
     });
   }
@@ -132,14 +121,13 @@ class _LoRaConnSettingPageState extends State<LoRaConnSettingPage> {
     final index = await showBottomPicker(
       context: context,
       options: Lw001OptionLists.loraRegions,
-      selectedIndex: _regionPicker,
+      selectedIndex: _selectedRegion,
     );
     if (index == null) return;
-    final region = Lw001LoraConnHelpers.regionFromPicker(index);
     setState(() {
-      _regionPicker = index;
+      _selectedRegion = index;
       _adr = true;
-      Lw001LoraConnHelpers.applyRegion(_state, region, resetValues: true);
+      Lw001LoraConnHelpers.applyRegion(_state, index, resetValues: true);
     });
   }
 
@@ -205,38 +193,45 @@ class _LoRaConnSettingPageState extends State<LoRaConnSettingPage> {
     await runWithBleLoading(context, () async {
       final api = widget.session.protocol;
       final region = _state.region;
-      final writes = <Future<bool>>[
-        api.writeLoraDevEui(Lw001ParamHelpers.hexToBytes(_devEui.text)),
-        api.writeLoraAppEui(Lw001ParamHelpers.hexToBytes(_appEui.text)),
+      final writeActions = <Future<bool> Function()>[
+        () => api.writeLoraDevEui(Lw001ParamHelpers.hexToBytes(_devEui.text)),
+        () => api.writeLoraAppEui(Lw001ParamHelpers.hexToBytes(_appEui.text)),
         if (_modeIndex == 0) ...[
-          api.writeLoraDevAddr(Lw001ParamHelpers.hexToBytes(_devAddr.text)),
-          api.writeLoraAppSkey(Lw001ParamHelpers.hexToBytes(_appSkey.text)),
-          api.writeLoraNwkSkey(Lw001ParamHelpers.hexToBytes(_nwkSkey.text)),
+          () => api.writeLoraDevAddr(Lw001ParamHelpers.hexToBytes(_devAddr.text)),
+          () => api.writeLoraAppSkey(Lw001ParamHelpers.hexToBytes(_appSkey.text)),
+          () => api.writeLoraNwkSkey(Lw001ParamHelpers.hexToBytes(_nwkSkey.text)),
         ] else
-          api.writeLoraAppKey(Lw001ParamHelpers.hexToBytes(_appKey.text)),
-        api.writeLoraMode([_modeIndex + 1]),
-        api.writeLoraRegion([region]),
-        api.writeLoraMessageType([_messageTypeIndex]),
+          () => api.writeLoraAppKey(Lw001ParamHelpers.hexToBytes(_appKey.text)),
+        () => api.writeLoraMode([_modeIndex + 1]),
+        () => api.writeLoraRegion([region]),
+        () => api.writeLoraMessageType([_messageTypeIndex]),
+        if (_messageTypeIndex == 1)
+          () => api.writeLoraMaxRetransmissionTimes([_maxRetransIndex + 1]),
+        if (Lw001LoraConnHelpers.shouldWriteCh(region))
+          () => api.writeLoraCh([_state.ch1, _state.ch2]),
+        if (Lw001LoraConnHelpers.shouldWriteDutyCycle(region))
+          () => api.writeLoraDutycycle([_dutyCycle ? 1 : 0]),
+        if (Lw001LoraConnHelpers.shouldWriteDr(region)) () => api.writeLoraDr([_state.dr]),
+        () => api.writeLoraAdrAckLimit([int.parse(_adrAckLimit.text)]),
+        () => api.writeLoraAdrAckDelay([int.parse(_adrAckDelay.text)]),
+        () => api.writeLoraUplinkStrategy(
+          Lw001DataCodec.encodeLoraUplinkStrategy(adr: _adr, dr1: _state.dr1, dr2: _state.dr2),
+        ),
       ];
-      if (_messageTypeIndex == 1) {
-        writes.add(api.writeLoraMaxRetransmissionTimes([_maxRetransIndex + 1]));
+      var ok = true;
+      for (final write in writeActions) {
+        if (!widget.session.client.isConnected) {
+          ok = false;
+          break;
+        }
+        if (!await write()) {
+          ok = false;
+          break;
+        }
       }
-      if (Lw001LoraConnHelpers.shouldWriteCh(region)) {
-        writes.add(api.writeLoraCh([_state.ch1, _state.ch2]));
+      if (ok && widget.session.client.isConnected) {
+        ok = await api.writeRebootEmpty();
       }
-      if (Lw001LoraConnHelpers.shouldWriteDutyCycle(region)) {
-        writes.add(api.writeLoraDutycycle([_dutyCycle ? 1 : 0]));
-      }
-      if (Lw001LoraConnHelpers.shouldWriteDr(region)) {
-        writes.add(api.writeLoraDr([_state.dr]));
-      }
-      writes.addAll([
-        api.writeLoraAdrAckLimit([int.parse(_adrAckLimit.text)]),
-        api.writeLoraAdrAckDelay([int.parse(_adrAckDelay.text)]),
-        api.writeLoraUplinkStrategy(Lw001DataCodec.encodeLoraUplinkStrategy(adr: _adr, dr1: _state.dr1, dr2: _state.dr2)),
-      ]);
-      final ok = (await Future.wait(writes)).every((r) => r);
-      if (ok) await api.writeRebootEmpty();
       if (mounted) await saveWithToast(context, () async => ok);
     });
   }
@@ -291,7 +286,7 @@ class _LoRaConnSettingPageState extends State<LoRaConnSettingPage> {
                 ),
               ),
             ),
-          SettingsCard(child: SettingsLabelRow(label: 'Region', child: BlueValueButton(text: Lw001OptionLists.loraRegions[_regionPicker], onTap: _pickRegion))),
+          SettingsCard(child: SettingsLabelRow(label: 'Region', child: BlueValueButton(text: Lw001OptionLists.loraRegions[_selectedRegion], onTap: _pickRegion))),
           SettingsCard(child: SettingsSwitchRow(label: 'Advanced Setting', value: _advanced, onChanged: (v) => setState(() => _advanced = v))),
           if (_advanced) ...[
             if (_state.showCh) ...[

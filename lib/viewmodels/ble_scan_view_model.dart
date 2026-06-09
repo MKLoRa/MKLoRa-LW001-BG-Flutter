@@ -166,9 +166,11 @@ class BleScanViewModel extends ChangeNotifier {
       await FlutterBluePlus.startScan(
         androidScanMode: AndroidScanMode.lowLatency,
         timeout: const Duration(seconds: 60),
-        withServiceData: [
-          ServiceDataFilter(Guid(_advServiceUuid)),
-        ],
+        // Android: hardware filter by AA02 service data (same as native MokoBleScanner).
+        // iOS: scan broadly; AA02 lives in scan response and may be missed by ServiceDataFilter.
+        withServiceData: Platform.isAndroid
+            ? [ServiceDataFilter(Guid(_advServiceUuid))]
+            : [],
       );
 
       _scanSubscription?.cancel();
@@ -178,6 +180,11 @@ class BleScanViewModel extends ChangeNotifier {
           for (final result in results) {
             final parsed = BleDeviceInfo.fromScanResult(result);
             if (parsed != null) {
+              // Same as native LoRaLW001MainActivity when GPS fix type is 0.
+              if (Lw001AppConfig.gpsFixType == 0 &&
+                  parsed.deviceType == 0x21) {
+                continue;
+              }
               final now = DateTime.now().millisecondsSinceEpoch;
               final previous = _devices[result.device.remoteId];
               final scanIntervalMs =

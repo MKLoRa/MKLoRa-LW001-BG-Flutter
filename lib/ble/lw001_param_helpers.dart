@@ -81,6 +81,15 @@ class Lw001ParamHelpers {
     return buffer.toString();
   }
 
+  /// Battery voltage from KEY_BATTERY_POWER — raw mV × 0.001, native SystemInfoActivity.
+  static String formatBatteryVoltage(List<int> data) {
+    if (data.isEmpty) {
+      return '-';
+    }
+    final raw = bytesToInt(data);
+    return '${(raw * 0.001).toStringAsFixed(3)}V';
+  }
+
   static int timeZoneIndexFromBytes(List<int> data) {
     return byte0(data) + 24;
   }

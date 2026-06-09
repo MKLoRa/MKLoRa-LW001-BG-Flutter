@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../ble/lw001_device_session.dart';
-import '../../../../../ble/lw001_option_lists.dart';
-import '../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../ble/lw001_protocol_named_api.dart';
+import '../../../../../ble/lw001.dart';
 import '../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../ui/widgets/device_detail/bottom_picker_dialog.dart';
 import '../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../device_detail_utils.dart';
 import 'mode/motion_mode_page.dart';
 import 'mode/periodic_mode_page.dart';
+import 'mode/time_segmented_mode_page.dart';
 import 'mode/timing_mode_page.dart';
 
 class DeviceModePage extends StatefulWidget {
@@ -21,7 +19,7 @@ class DeviceModePage extends StatefulWidget {
 }
 
 class _DeviceModePageState extends State<DeviceModePage> {
-  int _modeIndex = 0;
+  int _modePickerIndex = 0;
 
   @override
   void initState() {
@@ -33,7 +31,10 @@ class _DeviceModePageState extends State<DeviceModePage> {
     await runWithBleLoading(context, () async {
       final result = await widget.session.protocol.readDeviceMode();
       if (!mounted) return;
-      setState(() => _modeIndex = Lw001ParamHelpers.uint8(result.data).clamp(0, 3));
+      final deviceValue = Lw001ParamHelpers.uint8(result.data);
+      setState(() {
+        _modePickerIndex = Lw001OptionLists.deviceModePickerIndex(deviceValue);
+      });
     });
   }
 
@@ -41,12 +42,14 @@ class _DeviceModePageState extends State<DeviceModePage> {
     final index = await showBottomPicker(
       context: context,
       options: Lw001OptionLists.deviceModes,
-      selectedIndex: _modeIndex,
+      selectedIndex: _modePickerIndex,
     );
     if (index == null || !mounted) return;
-    setState(() => _modeIndex = index);
+    setState(() => _modePickerIndex = index);
     await runWithBleLoading(context, () async {
-      final ok = await widget.session.protocol.writeDeviceMode([index]);
+      final ok = await widget.session.protocol.writeDeviceMode(
+        [Lw001OptionLists.deviceModeValue(index)],
+      );
       if (mounted) await saveWithToast(context, () async => ok);
     });
   }
@@ -63,14 +66,35 @@ class _DeviceModePageState extends State<DeviceModePage> {
             child: SettingsLabelRow(
               label: 'Device Mode',
               child: BlueValueButton(
-                text: Lw001OptionLists.deviceModes[_modeIndex],
+                text: Lw001OptionLists.deviceModes[_modePickerIndex],
                 onTap: _pickMode,
               ),
             ),
           ),
-          SettingsCard(child: SettingsNavRow(title: 'Timing Mode', onTap: () => pushDetailPage(context, TimingModePage(session: session)))),
-          SettingsCard(child: SettingsNavRow(title: 'Periodic Mode', onTap: () => pushDetailPage(context, PeriodicModePage(session: session)))),
-          SettingsCard(child: SettingsNavRow(title: 'Motion Mode', onTap: () => pushDetailPage(context, MotionModePage(session: session)))),
+          SettingsCard(
+            child: SettingsNavRow(
+              title: 'Timing Mode',
+              onTap: () => pushDetailPage(context, TimingModePage(session: session)),
+            ),
+          ),
+          SettingsCard(
+            child: SettingsNavRow(
+              title: 'Periodic Mode',
+              onTap: () => pushDetailPage(context, PeriodicModePage(session: session)),
+            ),
+          ),
+          SettingsCard(
+            child: SettingsNavRow(
+              title: 'Motion Mode',
+              onTap: () => pushDetailPage(context, MotionModePage(session: session)),
+            ),
+          ),
+          SettingsCard(
+            child: SettingsNavRow(
+              title: 'Time-Segmented Mode',
+              onTap: () => pushDetailPage(context, TimeSegmentedModePage(session: session)),
+            ),
+          ),
         ],
       ),
     );

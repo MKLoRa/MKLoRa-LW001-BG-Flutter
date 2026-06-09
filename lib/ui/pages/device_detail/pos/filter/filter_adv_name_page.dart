@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../../ble/lw001.dart';
-import '../../../../../../ble/lw001_data_codec.dart';
-import '../../../../../../ble/lw001_device_session.dart';
-import '../../../../../../ble/lw001_param_helpers.dart';
-import '../../../../../../ble/lw001_protocol_named_api.dart';
 import '../../../../../../ui/widgets/ble_loading_overlay.dart';
 import '../../../../../../ui/widgets/device_detail/settings_widgets.dart';
 import '../../device_detail_utils.dart';

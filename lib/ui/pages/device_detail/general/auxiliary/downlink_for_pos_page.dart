@@ -30,16 +30,26 @@ class _DownlinkForPosPageState extends State<DownlinkForPosPage> {
     await runWithBleLoading(context, () async {
       final result = await widget.session.protocol.readDownLinkPosStrategy();
       if (!mounted) return;
-      setState(() => _strategyIndex = Lw001ParamHelpers.uint8(result.data).clamp(0, 4));
+      setState(() {
+        _strategyIndex = Lw001OptionLists.motionPosStrategyPickerIndex(
+          Lw001ParamHelpers.uint8(result.data),
+        );
+      });
     });
   }
 
   Future<void> _pickStrategy() async {
-    final index = await showBottomPicker(context: context, options: Lw001OptionLists.posStrategy5, selectedIndex: _strategyIndex);
+    final index = await showBottomPicker(
+      context: context,
+      options: Lw001OptionLists.motionPosStrategies,
+      selectedIndex: _strategyIndex,
+    );
     if (index == null || !mounted) return;
     setState(() => _strategyIndex = index);
     await runWithBleLoading(context, () async {
-      final ok = await widget.session.protocol.writeDownLinkPosStrategy([index]);
+      final ok = await widget.session.protocol.writeDownLinkPosStrategy([
+        Lw001OptionLists.motionPosStrategyDeviceValue(index),
+      ]);
       if (mounted) await saveWithToast(context, () async => ok);
     });
   }
@@ -54,7 +64,10 @@ class _DownlinkForPosPageState extends State<DownlinkForPosPage> {
           SettingsCard(
             child: SettingsLabelRow(
               label: 'Position Strategy',
-              child: BlueValueButton(text: Lw001OptionLists.posStrategy5[_strategyIndex], onTap: _pickStrategy),
+              child: BlueValueButton(
+                text: Lw001OptionLists.motionPosStrategies[_strategyIndex],
+                onTap: _pickStrategy,
+              ),
             ),
           ),
         ],

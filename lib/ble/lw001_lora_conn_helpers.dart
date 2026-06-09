@@ -1,7 +1,7 @@
 import 'lw001_option_lists.dart';
 
 class Lw001LoraConnState {
-  int region = 3;
+  int region = 5;
   int ch1 = 0;
   int ch2 = 2;
   int dr = 0;
@@ -19,19 +19,10 @@ class Lw001LoraConnHelpers {
   Lw001LoraConnHelpers._();
 
   static String regionLabel(int region) {
-    final picker = Lw001OptionLists.regionDeviceToPicker(region);
-    if (picker < 0 || picker >= Lw001OptionLists.loraRegions.length) {
-      return 'EU868';
+    if (region >= 0 && region < Lw001OptionLists.loraRegions.length) {
+      return Lw001OptionLists.loraRegions[region];
     }
-    return Lw001OptionLists.loraRegions[picker];
-  }
-
-  static int regionFromPicker(int pickerIndex) {
-    return Lw001OptionLists.regionPickerToDevice(pickerIndex);
-  }
-
-  static int pickerFromRegion(int region) {
-    return Lw001OptionLists.regionDeviceToPicker(region);
+    return 'EU868';
   }
 
   static void applyRegion(Lw001LoraConnState state, int region, {bool resetValues = false}) {
@@ -45,21 +36,10 @@ class Lw001LoraConnHelpers {
 
   static void _initRanges(Lw001LoraConnState state) {
     switch (state.region) {
-      case 3:
-      case 4:
-      case 5:
-      case 6:
-      case 7:
-        state.maxCh = 2;
-        state.maxDr = 5;
-        state.minDr = 0;
-        state.showCh = false;
-        state.showDr = true;
-        break;
       case 1:
         state.maxCh = 63;
         state.maxDr = 6;
-        state.minDr = 0;
+        state.minDr = 2;
         state.showCh = true;
         state.showDr = false;
         break;
@@ -77,12 +57,37 @@ class Lw001LoraConnHelpers {
         state.showCh = true;
         state.showDr = false;
         break;
-      default:
+      case 0:
         state.maxCh = 1;
         state.maxDr = 5;
-        state.minDr = _as923Family(state.region) ? 2 : 0;
+        state.minDr = 2;
         state.showCh = false;
         state.showDr = false;
+        break;
+      case 9:
+        state.maxCh = 1;
+        state.maxDr = 5;
+        state.minDr = 0;
+        state.showCh = false;
+        state.showDr = true;
+        break;
+      case 3:
+      case 4:
+      case 5:
+      case 6:
+      case 7:
+        state.maxCh = 2;
+        state.maxDr = 5;
+        state.minDr = 0;
+        state.showCh = false;
+        state.showDr = true;
+        break;
+      default:
+        state.maxCh = 2;
+        state.maxDr = 5;
+        state.minDr = 0;
+        state.showCh = false;
+        state.showDr = true;
     }
   }
 
@@ -99,21 +104,18 @@ class Lw001LoraConnHelpers {
         state.ch2 = 7;
         state.dr = 0;
         break;
-      case 3:
-      case 4:
-      case 5:
-      case 6:
-      case 7:
+      case 0:
+      case 9:
         state.ch1 = 0;
-        state.ch2 = 2;
+        state.ch2 = 1;
         state.dr = 0;
         break;
       default:
         state.ch1 = 0;
-        state.ch2 = 1;
+        state.ch2 = 2;
         state.dr = 0;
     }
-    if (_as923Family(state.region)) {
+    if (state.region == 0 || state.region == 1) {
       state.dr1 = 2;
       state.dr2 = 2;
     } else {
@@ -127,9 +129,6 @@ class Lw001LoraConnHelpers {
         state.region == 3 || state.region == 4 || state.region == 5 || state.region == 9;
   }
 
-  static bool _as923Family(int region) =>
-      region == 0 || region == 1 || region == 10 || region == 11 || region == 12 || region == 13;
-
   static List<String> chOptions(Lw001LoraConnState state) =>
       List.generate(state.maxCh + 1, (i) => '$i');
 
@@ -138,14 +137,7 @@ class Lw001LoraConnHelpers {
 
   static bool shouldWriteCh(int region) => region == 1 || region == 2 || region == 8;
 
-  static bool shouldWriteDr(int region) =>
-      region == 2 ||
-      region == 3 ||
-      region == 4 ||
-      region == 5 ||
-      region == 6 ||
-      region == 7 ||
-      region == 9;
+  static bool shouldWriteDr(int region) => region != 0 && region != 1 && region != 8;
 
   static bool shouldWriteDutyCycle(int region) =>
       region == 3 || region == 4 || region == 5 || region == 9;

@@ -210,13 +210,11 @@ class BleDeviceInfo {
   }
 
   /// iBeacon manufacturer block (23 bytes), aligned with native AdvInfoAnalysisImpl.
-  static _IbeaconFields? _parseIbeaconManufacturer(List<int> bytes) {
-    var payload = bytes;
-    // flutter_blue_plus msd includes the 2-byte company ID prefix.
-    if (payload.length == 25) {
-      payload = payload.sublist(2);
-    }
+  static _IbeaconFields? _parseIbeaconManufacturerPayload(List<int> payload) {
     if (payload.length != 23) {
+      return null;
+    }
+    if (payload[0] != 0x02 || payload[1] != 0x15) {
       return null;
     }
     return _IbeaconFields(
@@ -227,9 +225,25 @@ class BleDeviceInfo {
     );
   }
 
+  static _IbeaconFields? _parseIbeaconManufacturer(List<int> bytes) {
+    var payload = bytes;
+    // flutter_blue_plus `msd` prepends the 2-byte company id.
+    if (payload.length == 25) {
+      payload = payload.sublist(2);
+    }
+    return _parseIbeaconManufacturerPayload(payload);
+  }
+
   static _IbeaconFields? _ibeaconFromAdvertisement(AdvertisementData adv) {
     for (final bytes in adv.msd) {
       final parsed = _parseIbeaconManufacturer(bytes);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    // iOS exposes manufacturer payload without company id in `manufacturerData`.
+    for (final bytes in adv.manufacturerData.values) {
+      final parsed = _parseIbeaconManufacturerPayload(bytes);
       if (parsed != null) {
         return parsed;
       }
@@ -239,32 +253,20 @@ class BleDeviceInfo {
 
   /// Find AA02 service-data block; mirrors native ScanRecord.getServiceData() lookup.
   static List<int>? _lw001ServiceDataPayload(AdvertisementData adv) {
-    if (adv.serviceData.isEmpty) {
-      return null;
-    }
+    if (adv.serviceData.isNotEmpty) {
+      final byUuid = adv.serviceData[Guid(_lw001AdvServiceUuid)];
+      if (byUuid != null && byUuid.isNotEmpty) {
+        return byUuid;
+      }
 
-    final byUuid = adv.serviceData[Guid(_lw001AdvServiceUuid)];
-    if (byUuid != null && byUuid.isNotEmpty) {
-      return byUuid;
-    }
-
-    for (final entry in adv.serviceData.entries) {
-      if (_isLw001AdvUuid(entry.key) && entry.value.isNotEmpty) {
-        return entry.value;
+      for (final entry in adv.serviceData.entries) {
+        if (_isLw001AdvUuid(entry.key) && entry.value.isNotEmpty) {
+          return entry.value;
+        }
       }
     }
 
-    // iOS may expose service data under a different map key.
-    for (final data in adv.serviceData.values) {
-      if (data.isEmpty) {
-        continue;
-      }
-      final normalized = _normalizeServiceDataPayload(data);
-      if (normalized.length >= 3) {
-        return data;
-      }
-    }
-
+    // iOS may embed scan-response service data inside manufacturer bytes.
     for (final bytes in adv.msd) {
       final embedded = _type16FromMsd(bytes);
       if (embedded != null) {
@@ -277,19 +279,12 @@ class BleDeviceInfo {
 
   /// Search manufacturer-specific data for AD type 0x16 + UUID 0xAA02 block.
   static List<int>? _type16FromMsd(List<int> bytes) {
-    for (var i = 0; i + 8 <= bytes.length; i++) {
+    for (var i = 0; i + 3 <= bytes.length; i++) {
       if (bytes[i] == 0x16 &&
-          i + 3 < bytes.length &&
+          i + 2 < bytes.length &&
           ((bytes[i + 1] == 0x02 && bytes[i + 2] == 0xAA) ||
               (bytes[i + 1] == 0xAA && bytes[i + 2] == 0x02))) {
         final block = bytes.sublist(i + 1);
-        if (block.length >= 3) {
-          return block;
-        }
-      }
-      if ((bytes[i] == 0x02 && bytes[i + 1] == 0xAA) ||
-          (bytes[i] == 0xAA && bytes[i + 1] == 0x02)) {
-        final block = bytes.sublist(i);
         if (block.length >= 3) {
           return block;
         }
@@ -303,27 +298,34 @@ class BleDeviceInfo {
     return int.parse(binary.substring(5, 6));
   }
 
-  static BleDeviceInfo? fromScanResult(ScanResult result) {
+  static BleDeviceInfo? fromScanResult(
+    ScanResult result, {
+    BleDeviceInfo? previous,
+  }) {
     final adv = result.advertisementData;
-    final data = _lw001ServiceDataPayload(adv);
-      if (data == null) {
-        return null;
-      }
+    // iOS may deliver AA02 (scan response) and iBeacon (adv packet) separately.
+    final data = _lw001ServiceDataPayload(adv) ??
+        ((previous != null && previous.rawServiceData.isNotEmpty)
+            ? previous.rawServiceData
+            : null);
+    if (data == null) {
+      return null;
+    }
+
+    final ibeacon = _ibeaconFromAdvertisement(adv);
 
     var macAddress = macFromResponseServiceData(data);
     if (macAddress.isEmpty && Platform.isAndroid) {
       macAddress = result.device.remoteId.str.toUpperCase();
     }
-  
-    final ibeacon = _ibeaconFromAdvertisement(adv);
-    if (ibeacon == null && macAddress.isEmpty) {
-      // iBeacon may not include the MAC in service data; use scan record instead.
+
+    final payload = _normalizeServiceDataPayload(data);
+    if (payload.length < 3) {
       return null;
     }
 
-     
-    final payload = _normalizeServiceDataPayload(data);
-    if (payload.length < 3) {
+    // Native Android requires iBeacon + AA02 in the same record; iOS splits packets.
+    if (Platform.isAndroid && ibeacon == null) {
       return null;
     }
 
@@ -335,8 +337,6 @@ class BleDeviceInfo {
     final lowPower = _powerStateFromStatusByte(statusByte) == 1;
     final batteryVoltageMv =
         payload.length >= 5 ? _uint16Be(payload, 3) : 0;
-
-    
 
     return BleDeviceInfo(
       id: result.device.remoteId,

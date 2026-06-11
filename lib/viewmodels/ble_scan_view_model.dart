@@ -178,21 +178,34 @@ class BleScanViewModel extends ChangeNotifier {
         (results) {
           var changed = false;
           for (final result in results) {
-            final parsed = BleDeviceInfo.fromScanResult(result);
+            final previous = _devices[result.device.remoteId];
+            final parsed = BleDeviceInfo.fromScanResult(
+              result,
+              previous: previous,
+            );
             if (parsed != null) {
               // Same as native LoRaLW001MainActivity when GPS fix type is 0.
               if (Lw001AppConfig.gpsFixType == 0 &&
                   parsed.deviceType == 0x21) {
                 continue;
               }
-              final now = DateTime.now().millisecondsSinceEpoch;
-              final previous = _devices[result.device.remoteId];
-              final scanIntervalMs =
-                  previous == null ? 0 : now - previous.lastScanMs;
+              final seenMs = result.timeStamp.millisecondsSinceEpoch;
+              final isFreshAdvert =
+                  previous == null || seenMs > previous.lastScanMs;
+              late final int lastScanMs;
+              late final int scanIntervalMs;
+              if (isFreshAdvert) {
+                lastScanMs = seenMs;
+                scanIntervalMs =
+                    previous == null ? 0 : seenMs - previous.lastScanMs;
+              } else {
+                lastScanMs = previous.lastScanMs;
+                scanIntervalMs = previous.scanIntervalMs;
+              }
               _devices[result.device.remoteId] = BleDeviceInfo.mergeScanUpdate(
                 previous: previous,
                 parsed: parsed,
-                lastScanMs: now,
+                lastScanMs: lastScanMs,
                 scanIntervalMs: scanIntervalMs,
               );
               changed = true;
